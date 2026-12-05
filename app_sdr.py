@@ -708,6 +708,7 @@ def main():
                 st.session_state['export_3c_bytes'] = destino_3c.read_bytes()
             st.session_state['export_3c_path'] = str(destino_3c)
             st.session_state['export_3c_resumo'] = resumo_3c
+            st.session_state['export_3c_total'] = count
             st.session_state['export_3c_enxuta'] = enxuta
             st.session_state['export_3c_token'] = token
         except ImportError:
@@ -779,16 +780,22 @@ def main():
             and st.session_state.get('export_3c_enxuta') == enxuta):
         r = st.session_state['export_3c_resumo']
         nome = Path(st.session_state['export_3c_path']).name
-        descartadas = r['lidas'] - r['gravadas']
+        motivos = [(r['sem_telefone'], 'sem telefone válido'), (r['sem_cnpj'], 'com CNPJ inválido'),
+                   (r['cnpj_repetido'], 'com CNPJ repetido')]
+        descartes = ' · '.join(f'{numero_br(n)} {motivo}' for n, motivo in motivos if n)
         st.success(f"Lista para a 3C pronta: {numero_br(r['gravadas'])} empresas em {len(r['partes'])} arquivo(s)."
-                   + (f" {numero_br(descartadas)} sem telefone válido para a 3C." if descartadas else ''))
+                   + (f' Descartadas: {descartes}.' if descartes else ''))
+        total_3c = st.session_state.get('export_3c_total', 0)
+        if total_3c > EXPORT_LIMIT:
+            st.warning(f'Foram usadas as primeiras {numero_br(EXPORT_LIMIT)} de {numero_br(total_3c)} empresas do filtro '
+                       '(limite de 100 mil por lista). Refine os filtros para gerar as demais.')
         if hosted:
             st.link_button('Baixar lista para a 3C', '/downloads/' + quote(nome, safe=''), type='primary')
         else:
             st.download_button('Baixar lista para a 3C', data=st.session_state['export_3c_bytes'], file_name=nome,
                                mime='application/zip' if nome.endswith('.zip') else 'text/csv')
         st.caption('Na 3C, marque cnpj como identificador e contato_1/contato_2 como DDD + telefone. '
-                   'Use peso maior que 0. Cada parte do .zip é uma lista.')
+                   'Use peso maior que 0.' + (' Cada parte do .zip é uma lista.' if nome.endswith('.zip') else ''))
     st.caption('No Excel, importe CNPJ, CEP e telefones como Texto para preservar os zeros iniciais. '
                'Empresas com telefone aprovado por formato; contatos não confirmados.')
 
