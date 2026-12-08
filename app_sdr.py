@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import uuid
+import zipfile
 from urllib.parse import quote
 from contextlib import closing
 from datetime import datetime
@@ -331,6 +332,47 @@ def exportar_csv_hd(database, filters, columns, stats, total, progresso=lambda n
 
 
 
+COLUNAS_3C = ['cnpj', 'contato_1', 'contato_2']
+
+
+def gerar_lista_3c(database, filters, columns, stats, count, enxuta=False,
+                   progresso=lambda n: None, etapa=lambda texto: None):
+    """Exporta até 100 mil pelo mesmo caminho do CSV e converte para o layout da 3C."""
+    import converter_3c
+    if enxuta:
+        colunas = list(COLUNAS_3C)
+    else:
+        # A 3C exige CNPJ e telefones, mesmo fora das colunas escolhidas.
+        colunas = list(columns) + [c for c in COLUNAS_3C if c not in columns]
+    intermediario, _ = exportar_csv_hd(database, filters, colunas, stats, count, progresso,
+                                       limite=EXPORT_LIMIT, etapa=etapa)
+    pasta = intermediario.parent
+    nome = f'lista_3c_{datetime.now():%Y%m%d_%H%M%S}_{uuid.uuid4().hex[:8]}'
+    partes = pasta / (nome + '_partes')
+    try:
+        etapa('Convertendo para o formato da 3C…')
+        resumo = converter_3c.converter(intermediario, partes, nome)
+        arquivos = [caminho for caminho, _ in resumo['arquivos']]
+        if not resumo['gravadas']:
+            raise ValueError('Nenhuma empresa com telefone válido para a 3C.')
+        if len(arquivos) == 1:
+            destino = pasta / (nome + '.csv')
+            os.replace(arquivos[0], destino)
+        else:
+            destino = pasta / (nome + '.zip')
+            with zipfile.ZipFile(destino, 'w', zipfile.ZIP_DEFLATED) as pacote:
+                for caminho in arquivos:
+                    pacote.write(caminho, caminho.name)
+        resumo['partes'] = [(caminho.name, n) for caminho, n in resumo.pop('arquivos')]
+        return destino, resumo
+    finally:
+        intermediario.unlink(missing_ok=True)
+        if partes.exists():
+            for caminho in partes.iterdir():
+                caminho.unlink(missing_ok=True)
+            partes.rmdir()
+
+
 def connect(path=DATABASE):
     return closing(sqlite3.connect(Path(path).resolve().as_uri() + '?mode=ro', uri=True))
 
@@ -623,11 +665,13 @@ def main():
         st.session_state.pop('export_csv', None)
     if st.session_state.get('export_full_token') != token:
         st.session_state.pop('export_full_path', None)
+    if st.session_state.get('export_3c_token') != token:
+        st.session_state.pop('export_3c_path', None)
     secao('Exportar resultados', 'CSV')
-    st.caption('As duas opções usam os filtros aplicados e as colunas selecionadas. '
+    st.caption('As opções usam os filtros aplicados e as colunas selecionadas. '
                'A primeira opção exporta até 100 mil empresas; não é uma amostra aleatória. '
                'A ordem do CSV pode ser diferente da prévia.')
-    rapido, completo = st.columns(2)
+    rapido, completo, lista_3c = st.columns(3)
     with rapido:
         with st.container(border=True):
             st.markdown('<div class="barsi-export-kicker">EXPORTAÇÃO LIMITADA</div><div class="barsi-export-title">Até 100 mil empresas</div>', unsafe_allow_html=True)
@@ -638,10 +682,43 @@ def main():
             st.markdown('<div class="barsi-export-kicker">EXPORTAÇÃO COMPLETA</div><div class="barsi-export-title">Todos os resultados</div>', unsafe_allow_html=True)
             st.caption('Todos os resultados dos filtros aplicados, sem limite de CNPJs.')
             gerar_completa = st.button('Gerar base completa', disabled=count == 0, type='primary', use_container_width=True)
+    with lista_3c:
+        with st.container(border=True):
+            st.markdown('<div class="barsi-export-kicker">DISCADOR 3C</div><div class="barsi-export-title">Lista para a 3C</div>', unsafe_allow_html=True)
+            enxuta = st.checkbox('Versão enxuta (só CNPJ e telefones)', key='lista_3c_enxuta',
+                                 help='Sem as colunas extras, a lista sempre cabe num arquivo só. '
+                                      'O SDR vê menos informação na tela da 3C.')
+            gerar_3c = st.button('Gerar lista para a 3C', disabled=count == 0, use_container_width=True)
     st.caption('Após gerar, baixe o CSV pelo botão abaixo. A base completa inclui todos os '
                'resultados filtrados. A geração pode demorar; mantenha a página aberta até concluir.'
                if hosted else 'A base completa será salva na pasta exportacoes_sdr, junto do banco, '
                'sem limite de empresas. A geração pode demorar; mantenha o app aberto até concluir.')
+    if gerar_3c:
+        esperado_3c = min(count, EXPORT_LIMIT)
+        progresso_3c = st.progress(0.0, text='Iniciando lista para a 3C…')
+        status_3c = st.empty()
+        def atualizar_3c(n):
+            progresso_3c.progress(min(n / max(esperado_3c, 1), 1.0),
+                                  text=f"{n:,} de {esperado_3c:,} empresas lidas".replace(',', '.'))
+        try:
+            with st.spinner('Gerando lista para a 3C…'):
+                destino_3c, resumo_3c = gerar_lista_3c(database, filters, columns, stats, count, enxuta,
+                                                       atualizar_3c, status_3c.info)
+            if not hosted:
+                st.session_state['export_3c_bytes'] = destino_3c.read_bytes()
+            st.session_state['export_3c_path'] = str(destino_3c)
+            st.session_state['export_3c_resumo'] = resumo_3c
+            st.session_state['export_3c_total'] = count
+            st.session_state['export_3c_enxuta'] = enxuta
+            st.session_state['export_3c_token'] = token
+        except ImportError:
+            st.error('Não foi possível gerar a lista para a 3C: falta o arquivo converter_3c.py '
+                     'na pasta do app.')
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            st.error(f'Não foi possível gerar a lista para a 3C: {exc}')
+        finally:
+            progresso_3c.empty()
+            status_3c.empty()
     if gerar_rapida or gerar_completa:
         esperado = min(count, EXPORT_LIMIT) if gerar_rapida else count
         progresso = st.progress(0.0, text='Iniciando exportação…')
@@ -699,6 +776,26 @@ def main():
             st.text(st.session_state['export_full_path'])
             st.caption('O arquivo já está salvo no computador que executa a plataforma. '
                        'No seu uso local, abra a pasta exportacoes_sdr no Finder.')
+    if (st.session_state.get('export_3c_path') and st.session_state.get('export_3c_token') == token
+            and st.session_state.get('export_3c_enxuta') == enxuta):
+        r = st.session_state['export_3c_resumo']
+        nome = Path(st.session_state['export_3c_path']).name
+        motivos = [(r['sem_telefone'], 'sem telefone válido'), (r['sem_cnpj'], 'com CNPJ inválido'),
+                   (r['cnpj_repetido'], 'com CNPJ repetido')]
+        descartes = ' · '.join(f'{numero_br(n)} {motivo}' for n, motivo in motivos if n)
+        st.success(f"Lista para a 3C pronta: {numero_br(r['gravadas'])} empresas em {len(r['partes'])} arquivo(s)."
+                   + (f' Descartadas: {descartes}.' if descartes else ''))
+        total_3c = st.session_state.get('export_3c_total', 0)
+        if total_3c > EXPORT_LIMIT:
+            st.warning(f'Foram usadas as primeiras {numero_br(EXPORT_LIMIT)} de {numero_br(total_3c)} empresas do filtro '
+                       '(limite de 100 mil por lista). Refine os filtros para gerar as demais.')
+        if hosted:
+            st.link_button('Baixar lista para a 3C', '/downloads/' + quote(nome, safe=''), type='primary')
+        else:
+            st.download_button('Baixar lista para a 3C', data=st.session_state['export_3c_bytes'], file_name=nome,
+                               mime='application/zip' if nome.endswith('.zip') else 'text/csv')
+        st.caption('Na 3C, marque cnpj como identificador e contato_1/contato_2 como DDD + telefone. '
+                   'Use peso maior que 0.' + (' Cada parte do .zip é uma lista.' if nome.endswith('.zip') else ''))
     st.caption('No Excel, importe CNPJ, CEP e telefones como Texto para preservar os zeros iniciais. '
                'Empresas com telefone aprovado por formato; contatos não confirmados.')
 
