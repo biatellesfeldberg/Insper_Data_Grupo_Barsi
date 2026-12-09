@@ -5,6 +5,7 @@ import io
 from html import escape
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -333,6 +334,109 @@ def exportar_csv_hd(database, filters, columns, stats, total, progresso=lambda n
 
 
 COLUNAS_3C = ['cnpj', 'contato_1', 'contato_2']
+BASE_3C = os.environ.get('SDR_3C_BASE', 'https://barsixp.3c.plus/api/v1').rstrip('/')
+TIPOS_COLUNA_3C = {'cnpj': 'identifier', 'contato_1': 'areacodephone', 'contato_2': 'areacodephone'}
+
+
+class Erro3C(Exception):
+    pass
+
+
+def _mensagem_erro_3c(texto, codigo):
+    if 'blocked access' in texto.lower() or texto.lstrip().startswith('<'):
+        return 'A 3C bloqueou esta conexão. Atualize a página e carregue as campanhas de novo.'
+    try:
+        payload = json.loads(texto)
+    except json.JSONDecodeError:
+        return f'A 3C respondeu {codigo}.'
+    detalhe = payload.get('detail') or 'A 3C recusou o envio.'
+    partes = []
+    for campo, msgs in (payload.get('errors') or {}).items():
+        if isinstance(msgs, list):
+            partes.append(campo + ': ' + '; '.join(str(msg) for msg in msgs))
+        else:
+            partes.append(f'{campo}: {msgs}')
+    return detalhe + (' ' + ' '.join(partes) if partes else '')
+
+
+def _curl_3c(argumentos, token, timeout, entrada=None):
+    """A 3C fica atrás de um filtro que recusa o Python e aceita o curl."""
+    if not str(token or '').strip():
+        raise Erro3C('Informe o token de serviço da 3C.')
+    comando = ['curl', '-sS', '--max-time', str(int(timeout)),
+               '-H', 'Authorization: Bearer ' + str(token).strip(),
+               '-H', 'Accept: application/json', '-w', '\n%{http_code}', *argumentos]
+    try:
+        resultado = subprocess.run(comando, input=entrada, capture_output=True, timeout=timeout + 5)
+    except subprocess.TimeoutExpired as exc:
+        raise Erro3C('A 3C demorou demais para responder.') from exc
+    except OSError as exc:
+        raise Erro3C(f'Não foi possível falar com a 3C: {exc}') from exc
+    saida = resultado.stdout.decode(errors='replace')
+    if resultado.returncode != 0 and not saida.strip():
+        erro = resultado.stderr.decode(errors='replace').strip()
+        raise Erro3C(erro or 'Não foi possível falar com a 3C.')
+    texto, _, codigo = saida.rpartition('\n')
+    if not codigo.strip().isdigit():
+        texto, codigo = saida, '0'
+    if int(codigo) >= 400:
+        raise Erro3C(_mensagem_erro_3c(texto, int(codigo)))
+    return json.loads(texto) if texto.strip() else {}
+
+
+def _chamar_3c(method, url, token, corpo=None, headers=None, timeout=60):
+    argumentos = ['-X', method]
+    for chave, valor in (headers or {}).items():
+        argumentos.extend(['-H', f'{chave}: {valor}'])
+    if corpo is not None:
+        argumentos.extend(['--data-binary', '@-'])
+    argumentos.append(url)
+    return _curl_3c(argumentos, token, timeout, entrada=corpo)
+
+
+def listar_campanhas_3c(base, token):
+    campanhas, url = [], base + '/campaigns?per_page=100'
+    for _ in range(20):
+        payload = _chamar_3c('GET', url, token)
+        campanhas.extend(payload.get('data') or [])
+        url = ((payload.get('meta') or {}).get('pagination') or {}).get('links', {}).get('next')
+        if not url:
+            break
+    campanhas.sort(key=lambda campanha: (campanha.get('name') or '').casefold())
+    return campanhas
+
+
+def enviar_csv_3c(base, token, campanha_id, csv_path, nome_lista):
+    caminho = Path(csv_path)
+    with caminho.open(encoding='utf-8', newline='') as arq:
+        colunas = next(csv.reader(arq))
+    tipos = [TIPOS_COLUNA_3C.get(coluna, coluna) for coluna in colunas]
+    if 'areacodephone' not in tipos:
+        raise Erro3C('A lista não tem telefone com DDD para a 3C.')
+    argumentos = ['-X', 'POST', '-F', f'mailing=@{caminho}',
+                  '-F', 'separator=,', '-F', 'delimiter=quotes', '-F', 'has_header=1',
+                  '-F', f'name={nome_lista}']
+    argumentos.extend(item for tipo in tipos for item in ('-F', f'header[]={tipo}'))
+    argumentos.append(f'{base}/campaigns/{campanha_id}/lists/csv')
+    payload = _curl_3c(argumentos, token, 300)
+    return payload.get('data') or {}
+
+
+def definir_peso_3c(base, token, campanha_id, lista_id, peso):
+    corpo = json.dumps({'weight': int(peso)}).encode()
+    payload = _chamar_3c('PUT', f'{base}/campaigns/{campanha_id}/lists/{lista_id}/updateWeight',
+                         token, corpo, {'Content-Type': 'application/json'})
+    return payload.get('data') or {}
+
+
+def csvs_da_lista(caminho):
+    caminho = Path(caminho)
+    if caminho.suffix.lower() != '.zip':
+        return [caminho], None
+    pasta = Path(tempfile.mkdtemp(prefix='envio_3c_'))
+    with zipfile.ZipFile(caminho) as pacote:
+        pacote.extractall(pasta)
+    return sorted(pasta.rglob('*.csv')), pasta
 
 
 def gerar_lista_3c(database, filters, columns, stats, count, enxuta=False,
@@ -667,6 +771,7 @@ def main():
         st.session_state.pop('export_full_path', None)
     if st.session_state.get('export_3c_token') != token:
         st.session_state.pop('export_3c_path', None)
+        st.session_state.pop('envio_3c', None)
     secao('Exportar resultados', 'CSV')
     st.caption('As opções usam os filtros aplicados e as colunas selecionadas. '
                'A primeira opção exporta até 100 mil empresas; não é uma amostra aleatória. '
@@ -689,17 +794,56 @@ def main():
                                  help='Sem as colunas extras, a lista sempre cabe num arquivo só. '
                                       'O SDR vê menos informação na tela da 3C.')
             gerar_3c = st.button('Gerar lista para a 3C', disabled=count == 0, use_container_width=True)
+            st.caption('Gera o arquivo para baixar. O envio para a campanha está logo abaixo.')
     st.caption('Após gerar, baixe o CSV pelo botão abaixo. A base completa inclui todos os '
                'resultados filtrados. A geração pode demorar; mantenha a página aberta até concluir.'
                if hosted else 'A base completa será salva na pasta exportacoes_sdr, junto do banco, '
                'sem limite de empresas. A geração pode demorar; mantenha o app aberto até concluir.')
-    if gerar_3c:
+    if 'sdr_3c_token' not in st.session_state:
+        st.session_state['sdr_3c_token'] = os.environ.get('SDR_3C_TOKEN', '')
+    with st.container(border=True):
+        st.markdown('<div class="barsi-export-kicker">DISCADOR 3C</div>'
+                    '<div class="barsi-export-title">Enviar lista para a 3C</div>', unsafe_allow_html=True)
+        st.caption('Usa os filtros aplicados. O token fica só nesta sessão e não entra no projeto. '
+                   'Peso 0 grava a lista na campanha sem iniciar a discagem.')
+        token_3c = st.text_input('Token de serviço', type='password', key='sdr_3c_token')
+        carregar_campanhas = st.button('Carregar campanhas', disabled=not str(token_3c).strip())
+        if carregar_campanhas:
+            try:
+                with st.spinner('Buscando campanhas…'):
+                    st.session_state['sdr_3c_campanhas'] = listar_campanhas_3c(BASE_3C, token_3c)
+            except Erro3C as exc:
+                st.error(str(exc))
+        campanhas_3c = st.session_state.get('sdr_3c_campanhas') or []
+        campanha_id, rotulo_campanha = None, ''
+        if campanhas_3c:
+            mapa_campanhas, rotulos = {}, ['Selecione a campanha']
+            for campanha in campanhas_3c:
+                situacao = 'pausada' if campanha.get('paused') else 'ativa'
+                rotulo = f"{campanha.get('name') or 'Sem nome'} · {campanha.get('id')} · {situacao}"
+                mapa_campanhas[rotulo] = campanha.get('id')
+                rotulos.append(rotulo)
+            if st.session_state.get('sdr_3c_campanha') not in rotulos:
+                st.session_state['sdr_3c_campanha'] = rotulos[0]
+            escolha_campanha = st.selectbox('Campanha', rotulos, key='sdr_3c_campanha')
+            if escolha_campanha in mapa_campanhas:
+                campanha_id = mapa_campanhas[escolha_campanha]
+                rotulo_campanha = escolha_campanha
+        else:
+            st.caption('Cole o token de gestor e carregue as campanhas.')
+        peso_3c = st.number_input('Peso da lista', min_value=0, max_value=100, value=0, step=1,
+                                  help='0 deixa a lista parada. Acima de 0 ela entra na fila de discagem.')
+        enviar_3c = st.button('Enviar lista para a 3C', disabled=count == 0, type='primary')
+
+    def produzir_lista_3c():
         esperado_3c = min(count, EXPORT_LIMIT)
         progresso_3c = st.progress(0.0, text='Iniciando lista para a 3C…')
         status_3c = st.empty()
+
         def atualizar_3c(n):
             progresso_3c.progress(min(n / max(esperado_3c, 1), 1.0),
                                   text=f"{n:,} de {esperado_3c:,} empresas lidas".replace(',', '.'))
+
         try:
             with st.spinner('Gerando lista para a 3C…'):
                 destino_3c, resumo_3c = gerar_lista_3c(database, filters, columns, stats, count, enxuta,
@@ -711,6 +855,8 @@ def main():
             st.session_state['export_3c_total'] = count
             st.session_state['export_3c_enxuta'] = enxuta
             st.session_state['export_3c_token'] = token
+            st.session_state.pop('envio_3c', None)
+            return True
         except ImportError:
             st.error('Não foi possível gerar a lista para a 3C: falta o arquivo converter_3c.py '
                      'na pasta do app.')
@@ -719,6 +865,50 @@ def main():
         finally:
             progresso_3c.empty()
             status_3c.empty()
+        return False
+
+    def lista_3c_atual():
+        caminho = st.session_state.get('export_3c_path')
+        return bool(caminho and st.session_state.get('export_3c_token') == token
+                    and st.session_state.get('export_3c_enxuta') == enxuta and Path(caminho).is_file())
+
+    if gerar_3c:
+        produzir_lista_3c()
+    if enviar_3c:
+        if not str(token_3c).strip():
+            st.error('Cole o token de serviço da 3C.')
+        elif not campanha_id:
+            st.error('Carregue as campanhas e escolha qual recebe a lista.')
+        elif lista_3c_atual() or produzir_lista_3c():
+            pasta_extraida = None
+            try:
+                csvs, pasta_extraida = csvs_da_lista(st.session_state['export_3c_path'])
+                if not csvs:
+                    raise Erro3C('O arquivo gerado não tem CSV para enviar.')
+                resultados = []
+                with st.spinner('Enviando a lista para a 3C…'):
+                    for indice, csv_path in enumerate(csvs, start=1):
+                        nome_lista = f"Leads {datetime.now():%Y%m%d_%H%M}"
+                        if len(csvs) > 1:
+                            nome_lista += f' parte {indice:02d}'
+                        criada = enviar_csv_3c(BASE_3C, token_3c, campanha_id, csv_path, nome_lista)
+                        if not criada.get('id'):
+                            raise Erro3C('A 3C não devolveu o código da lista.')
+                        try:
+                            ajustada = definir_peso_3c(BASE_3C, token_3c, campanha_id, criada['id'], peso_3c)
+                        except Erro3C as exc:
+                            raise Erro3C(
+                                f"A lista {criada.get('name') or nome_lista} (código {criada.get('id')}) "
+                                f'foi criada com peso 1. Não foi possível ajustar o peso: {exc}') from exc
+                        resultados.append(ajustada or criada)
+                st.session_state['envio_3c'] = {
+                    'token': token, 'enxuta': enxuta, 'campanha': rotulo_campanha, 'listas': resultados,
+                }
+            except Erro3C as exc:
+                st.error(str(exc))
+            finally:
+                if pasta_extraida is not None:
+                    shutil.rmtree(pasta_extraida, ignore_errors=True)
     if gerar_rapida or gerar_completa:
         esperado = min(count, EXPORT_LIMIT) if gerar_rapida else count
         progresso = st.progress(0.0, text='Iniciando exportação…')
@@ -794,8 +984,19 @@ def main():
         else:
             st.download_button('Baixar lista para a 3C', data=st.session_state['export_3c_bytes'], file_name=nome,
                                mime='application/zip' if nome.endswith('.zip') else 'text/csv')
-        st.caption('Na 3C, marque cnpj como identificador e contato_1/contato_2 como DDD + telefone. '
-                   'Use peso maior que 0.' + (' Cada parte do .zip é uma lista.' if nome.endswith('.zip') else ''))
+        st.caption('O envio para a campanha marca o CNPJ como identificador e os telefones como DDD + telefone.'
+                   + (' Cada parte do .zip vira uma lista.' if nome.endswith('.zip') else ''))
+    envio = st.session_state.get('envio_3c')
+    if envio and envio.get('token') == token and envio.get('enxuta') == enxuta:
+        for lista in envio['listas']:
+            total = lista.get('total')
+            empresas = f'{numero_br(total)} empresas. ' if isinstance(total, int) and total else ''
+            st.success(f"Lista enviada para a 3C: {lista.get('name')} (código {lista.get('id')}). "
+                       f"{empresas}Peso {lista.get('weight')}.")
+        if all(int(lista.get('weight') or 0) == 0 for lista in envio['listas']):
+            st.caption('Peso 0: a lista fica na campanha ' + envio.get('campanha', '') + ' e a discagem não começa.')
+        else:
+            st.caption('Peso maior que 0: a lista entra na fila de discagem da campanha ' + envio.get('campanha', '') + '.')
     st.caption('No Excel, importe CNPJ, CEP e telefones como Texto para preservar os zeros iniciais. '
                'Empresas com telefone aprovado por formato; contatos não confirmados.')
 
