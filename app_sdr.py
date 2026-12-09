@@ -29,12 +29,13 @@ ROOT = Path(__file__).resolve().parent
 
 THEME_OPTIONS = {
     'base': 'dark',
-    'primaryColor': '#F4C928',
-    'backgroundColor': '#080808',
-    'secondaryBackgroundColor': '#141414',
-    'textColor': '#ECECEC',
+    'primaryColor': '#FFC300',
+    'backgroundColor': '#050505',
+    'secondaryBackgroundColor': '#0C0C0C',
+    'textColor': '#FFFFFF',
     'font': 'sans serif',
 }
+CAMINHO_PADRAO = '/Users/beatriztelles/Desktop/Bases_Data_Barsi/base_sdr_pronta.sqlite3'
 
 
 def comando_inicializacao():
@@ -517,74 +518,121 @@ def carregar_contagens(path, counts_signature, database_signature, database_path
 
 
 def aplicar_identidade():
-    """Interface interna escura, com amarelo reservado às ações e destaques."""
+    """Visual do site do Grupo Barsi: preto, dourado e Montserrat."""
     st.markdown("""
     <style>
+    @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap');
     :root { color-scheme:dark; }
-    .stApp, [data-testid="stAppViewContainer"] { background:#080808; color:#ECECEC; }
-    [data-testid="stHeader"] { background:#080808; }
-    .block-container { max-width:1510px; padding:4.5rem 3rem 3rem; }
-    [data-testid="stMain"] p, [data-testid="stMain"] label { color:#DEDEDE; }
-    [data-testid="stMain"] [data-testid="stCaptionContainer"] p { color:#A6A6A6; line-height:1.6; }
-    [data-testid="stSidebar"] { background:#101010; border-right:1px solid #292929; }
+    html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stSidebar"],
+    button, input, textarea, label, p, h1, h2, h3, span, div {
+      font-family: Montserrat, sans-serif;
+    }
+    .stApp, [data-testid="stAppViewContainer"] { background:#050505; color:#FFFFFF; }
+    [data-testid="stHeader"] { background:#050505; }
+    .block-container { max-width:1510px; padding:4.2rem 3rem 3rem; }
+    [data-testid="stMain"] p, [data-testid="stMain"] label { color:#F3F4F6; }
+    [data-testid="stMain"] [data-testid="stCaptionContainer"] p { color:#9CA3AF; line-height:1.55; }
+    [data-testid="stSidebar"] { background:#050505; border-right:1px solid #1F1F1F; }
     [data-testid="stSidebar"] [data-testid="stSidebarContent"] { padding-top:.6rem; }
     [data-testid="stSidebar"] p, [data-testid="stSidebar"] label,
     [data-testid="stSidebar"] summary, [data-testid="stSidebar"] h2,
-    [data-testid="stSidebar"] h3 { color:#E7E7E7; }
-    [data-testid="stSidebar"] [data-testid="stCaptionContainer"] p { color:#A6A6A6; font-size:.77rem; }
-    [data-testid="stSidebar"] [data-testid="stWidgetLabel"] p { font-size:.81rem; font-weight:550; }
-    [data-testid="stExpander"] { border-color:#303030 !important; background:#141414 !important; border-radius:10px; }
-    input, textarea { color:#ECECEC !important; -webkit-text-fill-color:#ECECEC !important; }
-    [data-baseweb="select"] > div, [data-baseweb="input"] { background:#1B1B1B; border-color:#393939; border-radius:8px; }
-    [data-baseweb="select"] span { color:#ECECEC; }
-    [data-baseweb="popover"] > div, [data-baseweb="menu"] { background:#1B1B1B; color:#ECECEC; }
-    [data-baseweb="tag"] { background:#F4C928 !important; border-radius:5px !important; }
-    [data-baseweb="tag"] span { color:#171717 !important; }
-    [data-baseweb="tag"] svg { fill:#171717 !important; }
-    label[data-baseweb="checkbox"]:has(input:checked) > span:first-child { background:#F4C928; border-color:#F4C928; }
-    [data-baseweb="select"] > div:focus-within, [data-baseweb="input"]:focus-within { border-color:#E0BA23 !important; }
+    [data-testid="stSidebar"] h3 { color:#F3F4F6; }
+    [data-testid="stSidebar"] [data-testid="stCaptionContainer"] p { color:#9CA3AF; font-size:.77rem; }
+    [data-testid="stSidebar"] [data-testid="stWidgetLabel"] p { font-size:.78rem; font-weight:600; letter-spacing:.02em; }
+    [data-testid="stExpander"] { border-color:#2A2A2A !important; background:#0C0C0C !important; border-radius:0; }
+    input, textarea { color:#FFFFFF !important; -webkit-text-fill-color:#FFFFFF !important; font-family: Montserrat, sans-serif !important; }
+    [data-baseweb="select"] > div, [data-baseweb="input"] { background:#111111; border-color:#2A2A2A; border-radius:0; }
+    [data-baseweb="select"] span { color:#FFFFFF; }
+    [data-baseweb="popover"] > div, [data-baseweb="menu"] { background:#111111; color:#FFFFFF; }
+    [data-baseweb="tag"] { background:#FFC300 !important; border-radius:0 !important; }
+    [data-baseweb="tag"] span { color:#050505 !important; font-weight:600; }
+    [data-baseweb="tag"] svg { fill:#050505 !important; }
+    label[data-baseweb="checkbox"]:has(input:checked) > span:first-child { background:#FFC300; border-color:#FFC300; }
+    [data-baseweb="select"] > div:focus-within, [data-baseweb="input"]:focus-within { border-color:#FFC300 !important; }
     [data-testid="stButton"] button, [data-testid="stDownloadButton"] button,
-    [data-testid="stLinkButton"] a { border-radius:8px; font-weight:650; min-height:2.7rem; }
+    [data-testid="stLinkButton"] a {
+      border-radius:0; font-weight:700; min-height:2.8rem; letter-spacing:.03em;
+      font-family: Montserrat, sans-serif !important;
+    }
     [data-testid="stButton"] button[kind="primary"],
-    [data-testid="stDownloadButton"] button, [data-testid="stLinkButton"] a { background:#F4C928; color:#131313; border:1px solid #E0BA23; }
+    [data-testid="stDownloadButton"] button, [data-testid="stLinkButton"] a {
+      background:#FFC300; color:#050505; border:1px solid #FFC300;
+    }
     [data-testid="stButton"] button[kind="primary"] p,
-    [data-testid="stDownloadButton"] button p, [data-testid="stLinkButton"] a p { color:#131313; }
+    [data-testid="stDownloadButton"] button p, [data-testid="stLinkButton"] a p { color:#050505; font-weight:700; }
     [data-testid="stButton"] button[kind="primary"]:hover,
-    [data-testid="stDownloadButton"] button:hover { background:#FFDA4B; border-color:#FFDA4B; }
-    [data-testid="stButton"] button[kind="secondary"] { background:#191919; color:#ECECEC; border-color:#3C3C3C; }
-    [data-testid="stButton"] button[kind="secondary"] p { color:#ECECEC; }
-    [data-testid="stButton"] button[kind="secondary"]:hover { border-color:#E0BA23; background:#24221A; }
+    [data-testid="stDownloadButton"] button:hover { background:#FFD24A; border-color:#FFD24A; }
+    [data-testid="stButton"] button[kind="secondary"] { background:#111111; color:#FFFFFF; border-color:#2A2A2A; }
+    [data-testid="stButton"] button[kind="secondary"] p { color:#FFFFFF; }
+    [data-testid="stButton"] button[kind="secondary"]:hover { border-color:#FFC300; background:#161616; }
     [data-testid="stButton"] button:focus-visible,
-    [data-testid="stDownloadButton"] button:focus-visible { outline:3px solid #E0BA23; outline-offset:3px; }
-    [data-testid="stMetric"] { background:#141414; border:1px solid #2D2D2D; border-radius:10px; padding:1.1rem 1.3rem; }
-    [data-testid="stMetricLabel"] p { color:#A6A6A6 !important; font-size:.82rem; }
-    [data-testid="stMetricValue"] { color:#F4C928; font-size:2.2rem; font-weight:650; letter-spacing:-.04em; }
-    [data-testid="stDataFrame"] { border:1px solid #303030; border-radius:9px; overflow:hidden; background:#141414; }
-    [data-testid="stMain"] [data-testid="stVerticalBlockBorderWrapper"] > div { border-radius:10px; }
-    .barsi-heading { border-bottom:1px solid #292929; padding:.35rem 0 1.25rem; margin-bottom:1rem; overflow:visible; }
-    .barsi-heading h1 { color:#F0F0F0; font-size:1.8rem; font-weight:650; letter-spacing:-.035em; line-height:1.35; padding:.15rem 0; margin:0; overflow-wrap:anywhere; }
-    .barsi-sidebrand { border-bottom:1px solid #292929; padding:.4rem 0 1rem; margin-bottom:1.2rem; }
-    .barsi-sidebrand strong { color:#F4C928; font-size:.9rem; letter-spacing:.08em; }
-    .barsi-sidebrand small { color:#9F9F9F; font-size:.68rem; margin-left:.65rem; }
-    .barsi-filter-section { color:#E2E2E2; font-size:.73rem; font-weight:650; letter-spacing:.05em; margin:1rem 0 .15rem; }
-    .barsi-filter-section span { color:#F4C928; font-size:.63rem; margin-right:.6rem; }
-    .barsi-section { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin:1.1rem 0 .5rem; }
-    .barsi-section h2 { margin:0; padding:0; font-size:1.05rem; color:#ECECEC; font-weight:600; }
-    .barsi-section small { color:#A6A6A6; font-size:.7rem; }
+    [data-testid="stDownloadButton"] button:focus-visible { outline:3px solid #FFC300; outline-offset:3px; }
+    [data-testid="stMetric"] { background:#0C0C0C; border:1px solid #2A2A2A; border-radius:0; padding:1.1rem 1.3rem; }
+    [data-testid="stMetricLabel"] p { color:#9CA3AF !important; font-size:.75rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
+    [data-testid="stMetricValue"] { color:#FFC300; font-size:2.2rem; font-weight:700; letter-spacing:-.04em; }
+    [data-testid="stDataFrame"] { border:1px solid #2A2A2A; border-radius:0; overflow:hidden; background:#0C0C0C; }
+    [data-testid="stMain"] [data-testid="stVerticalBlockBorderWrapper"] > div { border-radius:0; border-color:#2A2A2A; background:#0C0C0C; }
+    .barsi-heading { border-bottom:1px solid #1F1F1F; padding:.2rem 0 1.2rem; margin-bottom:1.2rem; overflow:visible; }
+    .barsi-heading h1 { color:#FFFFFF; font-size:2rem; font-weight:700; letter-spacing:-.04em; line-height:1.2; padding:.15rem 0; margin:0; }
+    .barsi-sidebrand { border-bottom:1px solid #1F1F1F; padding:.4rem 0 1rem; margin-bottom:1.2rem; }
+    .barsi-sidebrand strong { color:#FFC300; font-size:.82rem; letter-spacing:.16em; font-weight:700; }
+    .barsi-sidebrand small { color:#9CA3AF; font-size:.68rem; margin-left:.65rem; letter-spacing:.12em; }
+    .barsi-filter-section { color:#F3F4F6; font-size:.72rem; font-weight:700; letter-spacing:.12em; margin:1.1rem 0 .25rem; }
+    .barsi-filter-section span { color:#FFC300; font-size:.68rem; margin-right:.55rem; }
+    .barsi-section { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin:1.3rem 0 .7rem; }
+    .barsi-section h2 { margin:0; padding:0; font-size:1.15rem; color:#FFFFFF; font-weight:700; letter-spacing:-.02em; }
+    .barsi-section small { color:#FFC300; font-size:.68rem; font-weight:700; letter-spacing:.12em; }
     .barsi-chips { display:flex; flex-wrap:wrap; gap:.4rem; margin:.3rem 0 .7rem; }
-    .barsi-chip { background:#262316; border:1px solid #494025; color:#F0D777; padding:.25rem .6rem; border-radius:5px; font-size:.73rem; }
-    .barsi-empty { background:#141414; border:1px solid #303030; border-radius:10px; padding:1.4rem; margin-top:1rem; }
-    .barsi-empty b { display:block; color:#ECECEC; margin-bottom:.5rem; font-size:1rem; }
-    .barsi-empty p { color:#ACACAC !important; font-size:.88rem; line-height:1.65; margin:0; }
-    .barsi-export-kicker { color:#A6A6A6; font-size:.65rem; font-weight:650; letter-spacing:.08em; margin:0 0 .5rem; }
-    .barsi-export-title { font-size:1.05rem; font-weight:600; color:#ECECEC; margin:0 0 .3rem; }
-    @media(max-width:850px) { .block-container { padding:4.5rem 1.1rem 2rem; } .barsi-section { flex-wrap:wrap; } }
+    .barsi-chip { background:rgba(255,195,0,.1); border:1px solid rgba(255,195,0,.35); color:#FFC300; padding:.28rem .65rem; border-radius:0; font-size:.72rem; font-weight:600; }
+    .barsi-empty { background:#0C0C0C; border:1px solid #2A2A2A; padding:1.5rem; margin-top:1rem; }
+    .barsi-empty b { display:block; color:#FFFFFF; margin-bottom:.5rem; font-size:1rem; }
+    .barsi-empty p { color:#D1D5DB !important; font-size:.9rem; line-height:1.65; margin:0; }
+    .barsi-kicker { color:#FFC300; font-size:.72rem; font-weight:700; letter-spacing:.16em; text-transform:uppercase; margin:0 0 .35rem; }
+    .barsi-welcome { min-height:26vh; display:flex; flex-direction:column; justify-content:flex-end; padding:1.5rem 0 1.4rem; margin-bottom:.4rem; border-bottom:1px solid #1F1F1F; }
+    .barsi-welcome h2 { color:#FFFFFF; font-size:2.5rem; font-weight:700; letter-spacing:-.045em; line-height:1.15; margin:.2rem 0 .85rem; }
+    .barsi-welcome p { color:#E5E7EB; font-size:1.05rem; line-height:1.6; max-width:42rem; margin:0 0 1rem; font-weight:400; }
+    .barsi-welcome ul { margin:0; padding:0; list-style:none; display:flex; flex-wrap:wrap; gap:.6rem; }
+    .barsi-welcome li { color:#050505; background:#FFC300; font-size:.75rem; font-weight:700; letter-spacing:.04em; padding:.45rem .7rem; }
+    [data-testid="stMain"] [data-testid="stTextInput"]:has(input[aria-label="Caminho do banco pronto"]) input {
+      min-height:3.6rem; font-size:1.05rem; padding:.85rem 1rem;
+    }
+    .barsi-export-kicker { color:#FFC300; font-size:.68rem; font-weight:700; letter-spacing:.14em; margin:0 0 .45rem; }
+    .barsi-export-title { font-size:1.2rem; font-weight:700; color:#FFFFFF; letter-spacing:-.03em; margin:0 0 .85rem; }
+    .barsi-export-desc { color:#D1D5DB; font-size:.9rem; line-height:1.55; margin:.9rem 0 0; }
+    @media(max-width:850px) {
+      .block-container { padding:4.5rem 1.1rem 2rem; }
+      .barsi-section, .barsi-welcome ul { flex-wrap:wrap; }
+      .barsi-welcome h2 { font-size:1.8rem; }
+    }
     </style>
     """, unsafe_allow_html=True)
 
 
 def cabecalho():
-    st.markdown('<header class="barsi-heading"><h1>Consulta de leads</h1></header>', unsafe_allow_html=True)
+    st.markdown('<header class="barsi-heading"><p class="barsi-kicker">Grupo Barsi</p><h1>Consulta de leads</h1></header>',
+                unsafe_allow_html=True)
+
+
+def resolver_caminho(texto):
+    database = Path(texto.strip().strip('"').strip("'")).expanduser()
+    if not database.is_absolute():
+        database = ROOT / database
+    return database
+
+
+def tela_caminho():
+    st.markdown(
+        '<section class="barsi-welcome">'
+        '<p class="barsi-kicker">Base de leads</p>'
+        '<h2>Informe o caminho do banco</h2>'
+        '<p>Conecte o arquivo da base pronta para consultar empresas, montar filtros e enviar listas ao discador.</p>'
+        '<ul><li>Consulta por localização e setor</li><li>Exportação em CSV</li><li>Envio para a 3C</li></ul>'
+        '</section>',
+        unsafe_allow_html=True)
+    caminho = st.text_input('Caminho do banco pronto', key='caminho_base')
+    if caminho.strip() and not resolver_caminho(caminho).is_file():
+        st.error('Não encontrei o arquivo nesse caminho.')
+    return caminho
 
 
 def secao(titulo, detalhe=''):
@@ -620,21 +668,20 @@ def main():
     cabecalho()
     with st.sidebar:
         st.markdown('<div class="barsi-sidebrand"><strong>GRUPO BARSI</strong><small>SDR</small></div>', unsafe_allow_html=True)
-    default = ROOT / 'base_sdr_pronta.sqlite3'
     hosted = os.environ.get('SDR_HOSTED') == '1'
+    if 'caminho_base' not in st.session_state:
+        st.session_state['caminho_base'] = os.environ.get('SDR_DB') or CAMINHO_PADRAO
     if hosted:
-        path = os.environ.get('SDR_DB', str(default))
+        path = os.environ.get('SDR_DB') or CAMINHO_PADRAO
     else:
+        database = resolver_caminho(st.session_state['caminho_base'])
+        if not database.is_file():
+            tela_caminho()
+            return
         with st.sidebar:
             with st.expander('Configuração da base', expanded=False):
-                path = st.text_input('Banco pronto (.sqlite3)', value=os.environ.get('SDR_DB', str(default)))
-    database = Path(path.strip().strip('"').strip("'")).expanduser()
-    if not database.is_absolute():
-        database = ROOT / database
-    if not database.is_file():
-        st.info('A base está indisponível. Peça ao responsável pela plataforma para verificar a configuração.'
-                if hosted else 'Peça ao responsável o arquivo da base pronta e informe o caminho ao lado. Esta interface não executa preparação de dados.')
-        return
+                path = st.text_input('Banco pronto (.sqlite3)', key='caminho_base')
+    database = resolver_caminho(path)
     stat = database.stat()
     signature = (str(database.resolve()), stat.st_size, stat.st_mtime_ns)
     try:
@@ -772,40 +819,29 @@ def main():
     if st.session_state.get('export_3c_token') != token:
         st.session_state.pop('export_3c_path', None)
         st.session_state.pop('envio_3c', None)
-    secao('Exportar resultados', 'CSV')
-    st.caption('As opções usam os filtros aplicados e as colunas selecionadas. '
-               'A primeira opção exporta até 100 mil empresas; não é uma amostra aleatória. '
-               'A ordem do CSV pode ser diferente da prévia.')
+    secao('Exportar resultados', 'TRÊS FORMATOS')
     rapido, completo, lista_3c = st.columns(3)
     with rapido:
         with st.container(border=True):
-            st.markdown('<div class="barsi-export-kicker">EXPORTAÇÃO LIMITADA</div><div class="barsi-export-title">Até 100 mil empresas</div>', unsafe_allow_html=True)
-            st.caption('Exporta os primeiros 100 mil resultados, ou todos se houver menos.')
-            gerar_rapida = st.button('Gerar base com até 100.000 CNPJs', disabled=count == 0, use_container_width=True)
+            st.markdown('<div class="barsi-export-kicker">01</div><div class="barsi-export-title">Até 100 mil empresas</div>', unsafe_allow_html=True)
+            gerar_rapida = st.button('Gerar base com até 100.000 CNPJs', disabled=count == 0, type='primary', use_container_width=True)
+            st.markdown('<p class="barsi-export-desc">Baixa um CSV com até 100 mil empresas do filtro atual. Se houver menos, traz todas.</p>', unsafe_allow_html=True)
     with completo:
         with st.container(border=True):
-            st.markdown('<div class="barsi-export-kicker">EXPORTAÇÃO COMPLETA</div><div class="barsi-export-title">Todos os resultados</div>', unsafe_allow_html=True)
-            st.caption('Todos os resultados dos filtros aplicados, sem limite de CNPJs.')
+            st.markdown('<div class="barsi-export-kicker">02</div><div class="barsi-export-title">Todos os resultados</div>', unsafe_allow_html=True)
             gerar_completa = st.button('Gerar base completa', disabled=count == 0, type='primary', use_container_width=True)
+            st.markdown('<p class="barsi-export-desc">Salva todas as empresas do filtro, sem limite, na pasta exportacoes_sdr ao lado do banco.</p>', unsafe_allow_html=True)
     with lista_3c:
         with st.container(border=True):
-            st.markdown('<div class="barsi-export-kicker">DISCADOR 3C</div><div class="barsi-export-title">Lista para a 3C</div>', unsafe_allow_html=True)
-            enxuta = st.checkbox('Versão enxuta (só CNPJ e telefones)', key='lista_3c_enxuta',
-                                 help='Sem as colunas extras, a lista sempre cabe num arquivo só. '
-                                      'O SDR vê menos informação na tela da 3C.')
-            gerar_3c = st.button('Gerar lista para a 3C', disabled=count == 0, use_container_width=True)
-            st.caption('Gera o arquivo para baixar. O envio para a campanha está logo abaixo.')
-    st.caption('Após gerar, baixe o CSV pelo botão abaixo. A base completa inclui todos os '
-               'resultados filtrados. A geração pode demorar; mantenha a página aberta até concluir.'
-               if hosted else 'A base completa será salva na pasta exportacoes_sdr, junto do banco, '
-               'sem limite de empresas. A geração pode demorar; mantenha o app aberto até concluir.')
+            st.markdown('<div class="barsi-export-kicker">03</div><div class="barsi-export-title">Lista para a 3C</div>', unsafe_allow_html=True)
+            enxuta = st.checkbox('Versão enxuta (só CNPJ e telefones)', key='lista_3c_enxuta')
+            gerar_3c = st.button('Gerar lista para a 3C', disabled=count == 0, type='primary', use_container_width=True)
+            st.markdown('<p class="barsi-export-desc">Gera o arquivo no formato da 3C, com CNPJ e telefones com DDD, para baixar. Não envia a lista para a campanha.</p>', unsafe_allow_html=True)
     if 'sdr_3c_token' not in st.session_state:
         st.session_state['sdr_3c_token'] = os.environ.get('SDR_3C_TOKEN', '')
     with st.container(border=True):
-        st.markdown('<div class="barsi-export-kicker">DISCADOR 3C</div>'
+        st.markdown('<div class="barsi-export-kicker">Discador</div>'
                     '<div class="barsi-export-title">Enviar lista para a 3C</div>', unsafe_allow_html=True)
-        st.caption('Usa os filtros aplicados. O token fica só nesta sessão e não entra no projeto. '
-                   'Peso 0 grava a lista na campanha sem iniciar a discagem.')
         token_3c = st.text_input('Token de serviço', type='password', key='sdr_3c_token')
         carregar_campanhas = st.button('Carregar campanhas', disabled=not str(token_3c).strip())
         if carregar_campanhas:
@@ -829,10 +865,7 @@ def main():
             if escolha_campanha in mapa_campanhas:
                 campanha_id = mapa_campanhas[escolha_campanha]
                 rotulo_campanha = escolha_campanha
-        else:
-            st.caption('Cole o token de gestor e carregue as campanhas.')
-        peso_3c = st.number_input('Peso da lista', min_value=0, max_value=100, value=0, step=1,
-                                  help='0 deixa a lista parada. Acima de 0 ela entra na fila de discagem.')
+        peso_3c = st.number_input('Peso da lista', min_value=0, max_value=100, value=0, step=1)
         enviar_3c = st.button('Enviar lista para a 3C', disabled=count == 0, type='primary')
 
     def produzir_lista_3c():
